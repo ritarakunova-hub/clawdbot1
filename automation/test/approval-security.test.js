@@ -320,6 +320,29 @@ function testNetlifyRealFormPayloadMapsTelegramContactAndDeduplicates() {
   assert.equal(h.rows.length, 2, 'a retry of the exact signed event must not append a row');
 }
 
+function testNetlifyPhoneContactIsClassified() {
+  const h = makeHarness('На рассмотрении', false);
+  const body = JSON.stringify({
+    payload: {
+      form_name: 'taina-diagnostic',
+      data: {
+        name: 'Synthetic Phone Contact',
+        contact: '+7 (999) 123-45-67',
+        consent: 'yes'
+      }
+    },
+    created_at: '2026-01-01T10:00:00.000Z'
+  });
+  const rawBodyBase64 = Buffer.from(body, 'utf8').toString('base64');
+  const result = output(h.context.receiveSignedNetlifyLead({
+    signature: makeNetlifyJws(body),
+    rawBodyBase64
+  }));
+  assert.equal(result.ok, true);
+  const headers = h.rows[0];
+  assert.equal(h.rows[1][headers.indexOf('Канал связи')], 'Тел.: +7 (999) 123-45-67');
+}
+
 function testNetlifySubmissionIdIsFormulaSafe() {
   const h = makeHarness('На рассмотрении', false);
   const payload = JSON.parse(makeNetlifyBody());
@@ -1171,6 +1194,7 @@ function testAllWorkflowExportsAreValidJson() {
 
 testNetlifyJwsAndSignedIntake();
 testNetlifyRealFormPayloadMapsTelegramContactAndDeduplicates();
+testNetlifyPhoneContactIsClassified();
 testNetlifySubmissionIdIsFormulaSafe();
 testAppsScriptFailsClosedOnMissingRequiredHeaders();
 testSalesEngineAtomicDedupeAndScoreValidation();
