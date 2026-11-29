@@ -81,7 +81,9 @@
           "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
           "name": "Telegram account"
         }
-      }
+      },
+      "onError": "continueErrorOutput",
+      "continueOnFail": true
     },
     {
       "parameters": {
@@ -281,6 +283,23 @@
         1120,
         820
       ]
+    },
+    {
+      "id": "telegram-delivery-unconfirmed-node",
+      "name": "Предупредить: доставка уведомления не подтверждена",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=⚠️ Заявка ID {{ $('Проверить Netlify JWS и сохранить заявку').item.json.id || 'неизвестен' }} сохранена, но доставка уведомления владельцу не подтверждена. Проверьте execution и Telegram перед ручным восстановлением; повторный POST не отправляйте вслепую.",
+        "additionalFields": {}
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      }
     }
   ],
   "connections": {
@@ -421,6 +440,18 @@
         [
           {
             "node": "Уведомление: отказ / ошибка (без PII)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Уведомление: заявка записана (без PII)": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Предупредить: доставка уведомления не подтверждена",
             "type": "main",
             "index": 0
           }
