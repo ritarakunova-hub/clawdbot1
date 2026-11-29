@@ -155,8 +155,8 @@ function receiveSignedNetlifyLead(request) {
       return jsonOutput({ ok: false, error: 'invalid_contact' });
     }
     channel = 'Email: ' + generalContact;
-  } else if (/^[+0-9\\s().-]+$/.test(generalContact) &&
-      generalContact.replace(/\\D/g, '').length >= 7 &&
+  } else if (/^[+0-9\s().-]+$/.test(generalContact) &&
+      generalContact.replace(/\D/g, '').length >= 7 &&
       generalContact.replace(/\\D/g, '').length <= 15) {
     channel = 'Тел.: ' + generalContact;
   } else {
