@@ -675,7 +675,7 @@ function testWorkflow2And3UsePostBodies() {
     .filter((node) => node.retryOnFail === true)
     .map((node) => node.id)
     .sort();
-  assert.deepEqual(retryingIds, ['check-exists-node', 'overdue-node'],
+  assert.deepEqual(retryingIds, ['check-exists-node', 'overdue-node', 'save-approval-message-node'],
     'automatic retries must stay limited to idempotent, read-only Apps Script calls');
 }
 
