@@ -219,7 +219,10 @@
         300
       ],
       "onError": "continueErrorOutput",
-      "continueOnFail": true
+      "continueOnFail": true,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000
     },
     {
       "parameters": {
