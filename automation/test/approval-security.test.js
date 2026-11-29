@@ -268,6 +268,58 @@ function testNetlifyJwsAndSignedIntake() {
   assert.deepEqual(h.lockState(), { lockDepth: 0, lockReleases: 2 });
 }
 
+function testNetlifyRealFormPayloadMapsTelegramContactAndDeduplicates() {
+  const h = makeHarness('На рассмотрении', false);
+  const body = JSON.stringify({
+    payload: {
+      form_name: 'taina-diagnostic',
+      data: {
+        name: 'Synthetic Telegram Contact',
+        contact: '@ivan_test',
+        message: 'Synthetic request',
+        consent: 'yes'
+      }
+    },
+    site_url: 'https://example.test',
+    created_at: '2026-01-01T10:00:00.000Z'
+  });
+  const signature = makeNetlifyJws(body);
+  const rawBodyBase64 = Buffer.from(body, 'utf8').toString('base64');
+  const request = {
+    postData: {
+      contents: JSON.stringify({
+        token: 'synthetic-test-token',
+        action: 'receiveSignedNetlifyLead',
+        signature,
+        rawBodyBase64
+      })
+    }
+  };
+
+  const accepted = output(h.context.doPost(request));
+  assert.equal(accepted.ok, true);
+  assert.equal(accepted.duplicate, false);
+  assert.equal(h.rows.length, 2);
+
+  const headers = h.rows[0];
+  const row = h.rows[1];
+  assert.equal(row[headers.indexOf('Контакт (ЛПР)')], 'Synthetic Telegram Contact');
+  assert.equal(row[headers.indexOf('Канал связи')], 'Telegram: @ivan_test');
+  assert.equal(row[headers.indexOf('Комментарий')], 'Synthetic request');
+  assert.equal(row[headers.indexOf('Согласие на обработку ПДн')], 'yes');
+  assert.equal(row[headers.indexOf('Дата добавления')].toISOString(), '2026-01-01T10:00:00.000Z');
+  assert.equal(
+    row[headers.indexOf('Netlify Submission ID')],
+    'sha256:' + crypto.createHash('sha256').update(body).digest('hex'),
+    'missing Netlify submission IDs must use a stable digest of the signed body'
+  );
+
+  const duplicate = output(h.context.doPost(request));
+  assert.equal(duplicate.ok, true);
+  assert.equal(duplicate.duplicate, true);
+  assert.equal(h.rows.length, 2, 'a retry of the exact signed event must not append a row');
+}
+
 function testNetlifySubmissionIdIsFormulaSafe() {
   const h = makeHarness('На рассмотрении', false);
   const payload = JSON.parse(makeNetlifyBody());
@@ -1118,6 +1170,7 @@ function testAllWorkflowExportsAreValidJson() {
 }
 
 testNetlifyJwsAndSignedIntake();
+testNetlifyRealFormPayloadMapsTelegramContactAndDeduplicates();
 testNetlifySubmissionIdIsFormulaSafe();
 testAppsScriptFailsClosedOnMissingRequiredHeaders();
 testSalesEngineAtomicDedupeAndScoreValidation();
