@@ -379,6 +379,7 @@ function testWorkflow1RequiresRawSignedBodyAndMinimizesTelegram() {
   const httpNode = webhook.nodes.find((node) => node.id === 'sheet-node');
   const successNode = webhook.nodes.find((node) => node.id === 'telegram-ok-node');
   const failureNode = webhook.nodes.find((node) => node.id === 'telegram-error-node');
+  const deliveryUnconfirmedNode = webhook.nodes.find((node) => node.id === 'telegram-delivery-unconfirmed-node');
 
   assert.equal(webhookNode.parameters.responseMode, 'responseNode');
   assert.equal(webhookNode.parameters.options.rawBody, true);
@@ -393,6 +394,15 @@ function testWorkflow1RequiresRawSignedBodyAndMinimizesTelegram() {
   assert.ok(!successNode.parameters.text.includes('contact'));
   assert.ok(!successNode.parameters.text.includes('message }}'));
   assert.ok(!failureNode.parameters.text.includes('email'));
+  assert.ok(deliveryUnconfirmedNode, 'workflow must surface an unconfirmed owner notification delivery');
+  assert.equal(successNode.onError, 'continueErrorOutput');
+  assert.equal(successNode.continueOnFail, true);
+  assert.ok(deliveryUnconfirmedNode.parameters.text.includes('не подтверждена'));
+  assert.ok(!/email|phone|contact|телефон/i.test(deliveryUnconfirmedNode.parameters.text));
+  assert.equal(
+    webhook.connections[successNode.name].main[1][0].node,
+    deliveryUnconfirmedNode.name
+  );
   assert.ok(webhook.nodes.some((node) => node.type === 'n8n-nodes-base.respondToWebhook'));
   assert.equal(webhook.connections['Проверить Netlify JWS и сохранить заявку'].main[0][0].node, 'Заявка принята?');
 }
