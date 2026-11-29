@@ -638,6 +638,9 @@ function testWorkflow2And3UsePostBodies() {
   assert.ok(overdueNode.parameters.jsonBody.includes('YOUR_WEBHOOK_TOKEN'));
   assert.equal(overdueNode.parameters.sendQuery, undefined);
   assert.equal(overdueNode.onError, 'continueErrorOutput');
+  assert.equal(overdueNode.retryOnFail, true, 'read-only overdue lookup may retry once');
+  assert.equal(overdueNode.maxTries, 2);
+  assert.equal(overdueNode.waitBetweenTries, 1000);
   const responseGate = workflow2.nodes.find((node) => node.id === 'apps-script-response-valid-if');
   const reminderError = workflow2.nodes.find((node) => node.id === 'telegram-error-reminder-node');
   assert.ok(responseGate, 'reminder workflow must validate the Apps Script response');
@@ -659,6 +662,21 @@ function testWorkflow2And3UsePostBodies() {
   assert.ok(duplicateNode.parameters.jsonBody.includes('checkExists'));
   assert.ok(duplicateNode.parameters.jsonBody.includes('YOUR_WEBHOOK_TOKEN'));
   assert.equal(duplicateNode.parameters.sendQuery, undefined);
+  assert.equal(duplicateNode.retryOnFail, true, 'read-only duplicate lookup may retry once');
+  assert.equal(duplicateNode.maxTries, 2);
+  assert.equal(duplicateNode.waitBetweenTries, 1000);
+
+  const allWorkflows = [workflow2, workflow3, JSON.parse(fs.readFileSync(
+    path.join(__dirname, '..', 'mini-crm', 'workflow-1-new-lead.json'), 'utf8'
+  )), JSON.parse(fs.readFileSync(
+    path.join(__dirname, '..', 'sales-engine', 'workflow-4-approval-handler.json'), 'utf8'
+  ))];
+  const retryingIds = allWorkflows.flatMap((workflow) => workflow.nodes)
+    .filter((node) => node.retryOnFail === true)
+    .map((node) => node.id)
+    .sort();
+  assert.deepEqual(retryingIds, ['check-exists-node', 'overdue-node'],
+    'automatic retries must stay limited to idempotent, read-only Apps Script calls');
 }
 
 function testWorkflow4ValidationAndRouting() {
