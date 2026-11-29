@@ -717,6 +717,8 @@ function testWorkflow4ValidationAndRouting() {
   assert.equal(unknownAction.status, '');
 
   const updateNode = workflow4.nodes.find((node) => node.id === 'update-status-node');
+  const editNode = workflow4.nodes.find((node) => node.id === 'telegram-edit-node');
+  const editWarning = workflow4.nodes.find((node) => node.id === 'telegram-edit-error-node');
   assert.equal(updateNode.parameters.method, 'POST');
   assert.ok(updateNode.parameters.jsonBody.includes('approverId'));
   assert.ok(updateNode.parameters.jsonBody.includes('messageId'));
@@ -725,6 +727,12 @@ function testWorkflow4ValidationAndRouting() {
   assert.ok(workflow4.connections['Корректное нажатие?'].main[0][0].node === 'Обновить статус в таблице');
   assert.ok(workflow4.connections['Корректное нажатие?'].main[1][0].node === 'Отклонить некорректное нажатие');
   assert.ok(workflow4.connections['Статус обновлён?'].main[0][0].node === 'Подтвердить обработку кнопки');
+  assert.ok(editNode && editWarning, 'card edit failure must have an owner warning path');
+  assert.equal(editNode.onError, 'continueErrorOutput');
+  assert.equal(editNode.continueOnFail, true);
+  assert.equal(workflow4.connections[editNode.name].main[1][0].node, editWarning.name);
+  assert.ok(editWarning.parameters.text.includes('не обновлена'));
+  assert.ok(!/email|phone|contact|телефон/i.test(editWarning.parameters.text));
 }
 
 function testGigaChatOAuthLifecycleAndCurrentEndpoint() {
