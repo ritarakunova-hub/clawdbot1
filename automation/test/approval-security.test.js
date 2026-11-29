@@ -1048,6 +1048,35 @@ function testAllWorkflowGraphsReferenceExistingNodesAndRemainInactive() {
         }
       }
     }
+
+    const triggerNodes = workflow.nodes.filter((node) =>
+      node.type === 'n8n-nodes-base.webhook' || node.type.endsWith('Trigger')
+    );
+    assert.ok(triggerNodes.length > 0,
+      workflow.name + ': workflow must have a trigger');
+
+    const reachable = new Set(triggerNodes.map((node) => node.name));
+    const pending = [...reachable];
+    while (pending.length > 0) {
+      const source = pending.shift();
+      const connectionTypes = Object.values(workflow.connections[source] || {});
+      for (const outputGroups of connectionTypes) {
+        for (const outputGroup of outputGroups || []) {
+          for (const edge of outputGroup || []) {
+            if (!reachable.has(edge.node)) {
+              reachable.add(edge.node);
+              pending.push(edge.node);
+            }
+          }
+        }
+      }
+    }
+
+    for (const node of workflow.nodes) {
+      if (node.type === 'n8n-nodes-base.stickyNote') continue;
+      assert.ok(reachable.has(node.name),
+        workflow.name + ': node is unreachable from a trigger: ' + node.name);
+    }
   }
 }
 
