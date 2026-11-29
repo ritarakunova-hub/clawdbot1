@@ -67,27 +67,6 @@
     },
     {
       "parameters": {
-        "chatId": "={{ $('Разобрать нажатие').item.json.chatId }}",
-        "text": "=⚠️ Не удалось обновить статус для ID {{ $('Разобрать нажатие').item.json.id }} в таблице. Проверьте вручную.",
-        "additionalFields": {}
-      },
-      "id": "telegram-error-node",
-      "name": "Ошибка обновления статуса",
-      "type": "n8n-nodes-base.telegram",
-      "typeVersion": 1.2,
-      "position": [
-        880,
-        460
-      ],
-      "credentials": {
-        "telegramApi": {
-          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
-          "name": "Telegram account"
-        }
-      }
-    },
-    {
-      "parameters": {
         "operation": "editMessageText",
         "chatId": "={{ $('Разобрать нажатие').item.json.chatId }}",
         "messageId": "={{ $('Разобрать нажатие').item.json.messageId }}",
