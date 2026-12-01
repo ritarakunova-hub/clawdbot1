@@ -480,6 +480,24 @@ function testWorkflow1RequiresRawSignedBodyAndMinimizesTelegram() {
   );
   assert.ok(webhook.nodes.some((node) => node.type === 'n8n-nodes-base.respondToWebhook'));
   assert.equal(webhook.connections['Проверить Netlify JWS и сохранить заявку'].main[0][0].node, 'Заявка принята?');
+
+  const responseNodes = Object.fromEntries(webhook.nodes
+    .filter((node) => node.type === 'n8n-nodes-base.respondToWebhook')
+    .map((node) => [node.name, node]));
+  assert.equal(responseNodes['Ответить Netlify: заявка сохранена'].parameters.options.responseCode, 200);
+  assert.equal(responseNodes['Ответить Netlify: дубль уже обработан'].parameters.options.responseCode, 200);
+  assert.equal(responseNodes['Ответить Netlify: подпись неверна'].parameters.options.responseCode, 401);
+  assert.equal(responseNodes['Ответить Netlify: заявка отклонена'].parameters.options.responseCode, 422);
+  assert.equal(responseNodes['Ответить Netlify: сервис недоступен'].parameters.options.responseCode, 503);
+
+  assert.equal(webhook.connections['Заявка принята?'].main[0][0].node, 'Повторная доставка?');
+  assert.equal(webhook.connections['Заявка принята?'].main[1][0].node, 'Подпись Netlify неверна?');
+  assert.equal(webhook.connections['Повторная доставка?'].main[0][0].node, 'Ответить Netlify: дубль уже обработан');
+  assert.equal(webhook.connections['Повторная доставка?'].main[1][0].node, 'Ответить Netlify: заявка сохранена');
+  assert.equal(webhook.connections['Подпись Netlify неверна?'].main[0][0].node, 'Ответить Netlify: подпись неверна');
+  assert.equal(webhook.connections['Подпись Netlify неверна?'].main[1][0].node, 'Ответить Netlify: заявка отклонена');
+  assert.equal(webhook.connections['Проверить Netlify JWS и сохранить заявку'].main[1][0].node, 'Ответить Netlify: сервис недоступен');
+  assert.equal(webhook.connections['Ответить Netlify: заявка сохранена'].main[0][0].node, 'Уведомление: заявка записана (без PII)');
 }
 
 function testInternalTokenValidationFailsClosed() {
