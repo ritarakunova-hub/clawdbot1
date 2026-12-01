@@ -1077,6 +1077,12 @@ function testWorkflow3PaidCallsAreDisabledByDefault() {
   assert.ok(guard);
   assert.ok(scopeCheck);
   assert.ok(outscraper);
+  for (const name of ['Ошибка: поиск компаний', 'Ошибка: проверка дублей', 'Ошибка: GigaChat', 'Ошибка: запись в таблицу']) {
+    const alert = workflow3.nodes.find((node) => node.name === name);
+    assert.ok(alert, `missing safe failure alert: ${name}`);
+    assert.equal(typeof alert.parameters.text, 'string');
+    assert.ok(!alert.parameters.text.includes('$json.error'), `${name} must not forward raw provider errors to Telegram`);
+  }
   const schedule = workflow3.nodes.find((node) => node.id === 'schedule-trigger-node');
   assert.ok(schedule);
   assert.equal(workflow3.settings.timezone, 'Europe/Moscow', 'scheduled lead search must use Moscow local time');
