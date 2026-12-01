@@ -145,7 +145,7 @@
     {
       "parameters": {
         "chatId": "YOUR_TELEGRAM_CHAT_ID",
-        "text": "=⚠️ Ошибка в Sales Engine: поиск компаний (Outscraper)\n\n{{ $json.error?.message || $json.error || 'см. Executions в n8n' }}",
+        "text": "=⚠️ Sales Engine не получил ответ от Outscraper. Проверьте execution в n8n; повторный платный запрос не запускайте автоматически.",
         "additionalFields": {}
       },
       "id": "telegram-error-outscraper",
@@ -239,7 +239,7 @@
     {
       "parameters": {
         "chatId": "YOUR_TELEGRAM_CHAT_ID",
-        "text": "=⚠️ Ошибка в Sales Engine: проверка дублей для {{ $('По одной компании').item.json.company }}\n\n{{ $json.error?.message || $json.error || 'см. Executions в n8n' }}",
+        "text": "=⚠️ Sales Engine не смог проверить компанию на дубликат. Проверьте Apps Script и execution в n8n; лид не отправлен на оценку.",
         "additionalFields": {}
       },
       "id": "telegram-error-checkexists",
@@ -346,7 +346,7 @@
     {
       "parameters": {
         "chatId": "YOUR_TELEGRAM_CHAT_ID",
-        "text": "=⚠️ Ошибка в Sales Engine: обращение к GigaChat для {{ $('По одной компании').item.json.company }}\n\n{{ $json.error?.message || $json.error || 'см. Executions в n8n' }}",
+        "text": "=⚠️ Sales Engine не получил корректный ответ от GigaChat. Проверьте credential, scope и execution в n8n; лид не создан.",
         "additionalFields": {}
       },
       "id": "telegram-error-gigachat",
@@ -408,7 +408,7 @@
     {
       "parameters": {
         "chatId": "YOUR_TELEGRAM_CHAT_ID",
-        "text": "=⚠️ Ошибка в Sales Engine: запись в таблицу для {{ $('Разобрать ответ GigaChat').item.json.company }}\n\n{{ $json.error?.message || $json.error || 'см. Executions в n8n' }}",
+        "text": "=⚠️ Sales Engine не подтвердил сохранение лида в таблице. Проверьте Apps Script, таблицу и execution в n8n; не повторяйте запись вслепую.",
         "additionalFields": {}
       },
       "id": "telegram-error-addlead",
