@@ -1068,6 +1068,40 @@ function testWorkflow3SkipsAtomicDuplicatesBeforeTelegram() {
   assert.equal(workflow3.connections['Новый лид сохранён?'].main[1][0].node, 'По одной компании');
 }
 
+function testWorkflow3PaidCallsAreDisabledByDefault() {
+  const params = workflow3.nodes.find((node) => node.id === 'params-node');
+  const guard = workflow3.nodes.find((node) => node.id === 'paid-api-guard-node');
+  const outscraper = workflow3.nodes.find((node) => node.id === 'outscraper-node');
+
+  assert.ok(params);
+  assert.ok(guard);
+  assert.ok(outscraper);
+  const allowPaidApis = params.parameters.assignments.assignments.find(
+    (assignment) => assignment.name === 'enablePaidApis'
+  );
+  assert.ok(allowPaidApis, 'Sales Engine must expose an explicit paid API switch');
+  assert.equal(allowPaidApis.type, 'boolean');
+  assert.equal(allowPaidApis.value, false, 'paid API calls must be disabled by default');
+  assert.equal(
+    guard.parameters.conditions.conditions[0].leftValue,
+    '={{ $json.enablePaidApis === true }}'
+  );
+  assert.equal(workflow3.connections[params.name].main[0][0].node, guard.name);
+  assert.equal(workflow3.connections[guard.name].main[0][0].node, outscraper.name);
+  assert.deepEqual(workflow3.connections[guard.name].main[1], [],
+    'the disabled branch must stop before any paid API request');
+
+  const incomingToOutscraper = Object.entries(workflow3.connections).flatMap(([source, groups]) =>
+    Object.values(groups || {}).flatMap((outputs) =>
+      (outputs || []).flatMap((output) =>
+        (output || []).filter((edge) => edge.node === outscraper.name).map(() => source)
+      )
+    )
+  );
+  assert.deepEqual(incomingToOutscraper, [guard.name],
+    'Outscraper must have no route that bypasses the explicit opt-in');
+}
+
 function testWorkflow3StoresCardBeforeButtons() {
   const card = workflow3.nodes.find((node) => node.id === 'telegram-card-node');
   const save = workflow3.nodes.find((node) => node.id === 'save-approval-message-node');
@@ -1210,6 +1244,7 @@ testGetRejectsAllActionsAndPostCarriesToken();
 testManualRunbookMatchesGetRejectionContract();
 testWorkflow2And3UsePostBodies();
 testWorkflow4ValidationAndRouting();
+testWorkflow3PaidCallsAreDisabledByDefault();
 testWorkflow3StoresCardBeforeButtons();
 testWorkflow3SkipsAtomicDuplicatesBeforeTelegram();
 testAllWorkflowExportsAreValidJson();
