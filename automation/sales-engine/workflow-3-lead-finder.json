@@ -78,7 +78,7 @@
     },
     {
       "parameters": {
-        "content": "⚠️ Проверьте перед первым запуском: точный URL и параметры Outscraper API в этой ноде взяты из общей документации/поиска и НЕ были подтверждены вживую (сетевой доступ к docs был заблокирован). Откройте свой личный кабинет Outscraper → API docs → пример запроса для вашего аккаунта и при необходимости поправьте URL/параметры здесь.\n\nПлатные вызовы закрыты по умолчанию: `enablePaidApis=false` в параметрах поиска. Не включайте до отдельного разрешения владельца и лимита расходов.",
+        "content": "⚠️ Контракт сверен только по официальной API-документации: GET https://api.outscraper.com/google-maps-search; заголовок X-API-KEY; параметры query, limit; `async=false` ждёт результат в этом ответе (`status` и `data`). Для `async=true` требуется отдельный GET /requests/{requestId}; в графе он не реализован. Документация: https://docs.outscraper.com/endpoints/google-maps-search/ .\n\nЖивой аккаунт, credential, тарификация и ответ не проверялись; запросы не выполнялись. Платные вызовы запрещены. `enablePaidApis=false` по умолчанию; не включать без отдельного разрешения владельца и лимита расходов. При timeout/неоднозначном исходе не повторять запрос вслепую.",
         "height": 220,
         "width": 320
       },
@@ -94,7 +94,7 @@
     {
       "parameters": {
         "method": "GET",
-        "url": "https://api.app.outscraper.com/maps/search-v3",
+        "url": "https://api.outscraper.com/google-maps-search",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
