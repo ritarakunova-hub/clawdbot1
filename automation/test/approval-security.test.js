@@ -1076,6 +1076,14 @@ function testWorkflow3PaidCallsAreDisabledByDefault() {
   assert.ok(params);
   assert.ok(guard);
   assert.ok(outscraper);
+  assert.equal(outscraper.parameters.method, 'GET');
+  assert.equal(outscraper.parameters.url, 'https://api.outscraper.com/google-maps-search');
+  const outscraperQuery = outscraper.parameters.queryParameters.parameters;
+  assert.ok(outscraperQuery.some((item) => item.name === 'query'));
+  assert.ok(outscraperQuery.some((item) => item.name === 'limit'));
+  assert.equal(outscraperQuery.find((item) => item.name === 'async').value, 'false');
+  const outscraperKey = outscraper.parameters.headerParameters.parameters.find((item) => item.name === 'X-API-KEY');
+  assert.ok(outscraperKey && outscraperKey.value === 'YOUR_OUTSCRAPER_API_KEY');
   const allowPaidApis = params.parameters.assignments.assignments.find(
     (assignment) => assignment.name === 'enablePaidApis'
   );
