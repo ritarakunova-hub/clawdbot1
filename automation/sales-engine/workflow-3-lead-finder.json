@@ -62,6 +62,12 @@
               "name": "enablePaidApis",
               "value": false,
               "type": "boolean"
+            },
+            {
+              "id": "5",
+              "name": "gigachatScope",
+              "value": "CHOOSE_SCOPE",
+              "type": "string"
             }
           ]
         },
@@ -324,8 +330,8 @@
     },
     {
       "parameters": {
-        "content": "OAuth access token GigaChat is fetched immediately before each company analysis because it expires after 30 minutes. Create an n8n HTTP Basic Auth credential named “GigaChat API Basic” with Client ID as username and Client Secret as password. Select the scope matching your project: GIGACHAT_API_PERS (individual), GIGACHAT_API_B2B (business paid package) or GIGACHAT_API_CORP (business pay-as-you-go); edit the scope field in “Получить токен GigaChat” if needed. The request uses POST https://ngw.devices.sberbank.ru:9443/api/v2/oauth with an RqUID UUIDv4. Chat completions use https://api.giga.chat/v1/chat/completions. Do not use a fixed 30-minute Bearer credential. Execution history may contain the temporary access token; restrict access and retention. If TLS verification fails, install the trusted Russian CA certificate chain on the n8n host; never disable certificate verification.",
-        "height": 330,
+        "content": "OAuth access token GigaChat is fetched immediately before each company analysis because it expires after 30 minutes. Create an n8n HTTP Basic Auth credential named “GigaChat API Basic” with Client ID as username and Client Secret as password. In “Параметры поиска (меняйте здесь)”, set `gigachatScope` to the scope shown for your account: `GIGACHAT_API_PERS` (individual), `GIGACHAT_API_B2B` (business paid package) or `GIGACHAT_API_CORP` (business pay-as-you-go). Default `CHOOSE_SCOPE` is intentionally invalid; with paid APIs enabled, a validation node stops execution before Outscraper unless the scope is one of those values. The OAuth node reads this setting. The request uses POST https://ngw.devices.sberbank.ru:9443/api/v2/oauth with an RqUID UUIDv4. Chat completions use https://api.giga.chat/v1/chat/completions. Do not use a fixed 30-minute Bearer credential. Execution history may contain the temporary access token; restrict access and retention. If TLS verification fails, install the trusted Russian CA certificate chain on the n8n host; never disable certificate verification.",
+        "height": 390,
         "width": 430
       },
       "id": "sticky-prompt",
@@ -747,7 +753,7 @@
           "parameters": [
             {
               "name": "scope",
-              "value": "GIGACHAT_API_PERS"
+              "value": "={{ $('Параметры поиска (меняйте здесь)').first().json.gigachatScope }}"
             }
           ]
         },
@@ -845,6 +851,20 @@
         },
         "options": {}
       }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const allowedScopes = ['GIGACHAT_API_PERS', 'GIGACHAT_API_B2B', 'GIGACHAT_API_CORP'];\nconst items = $input.all();\nfor (const item of items) {\n  const scope = item.json && item.json.gigachatScope;\n  if (!allowedScopes.includes(scope)) {\n    throw new Error('Invalid GigaChat scope. Set gigachatScope to one of the documented account scopes before the paid search can run.');\n  }\n}\nreturn items;"
+      },
+      "id": "gigachat-scope-validation-node",
+      "name": "Проверить scope GigaChat",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        640,
+        520
+      ]
     }
   ],
   "connections": {
@@ -1244,12 +1264,23 @@
       "main": [
         [
           {
-            "node": "Найти компании (Outscraper)",
+            "node": "Проверить scope GigaChat",
             "type": "main",
             "index": 0
           }
         ],
         []
+      ]
+    },
+    "Проверить scope GigaChat": {
+      "main": [
+        [
+          {
+            "node": "Найти компании (Outscraper)",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     }
   },
