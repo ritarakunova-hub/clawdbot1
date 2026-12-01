@@ -1077,6 +1077,11 @@ function testWorkflow3PaidCallsAreDisabledByDefault() {
   assert.ok(guard);
   assert.ok(scopeCheck);
   assert.ok(outscraper);
+  const schedule = workflow3.nodes.find((node) => node.id === 'schedule-trigger-node');
+  assert.ok(schedule);
+  assert.equal(workflow3.settings.timezone, 'Europe/Moscow', 'scheduled lead search must use Moscow local time');
+  assert.equal(schedule.parameters.rule.interval[0].triggerAtHour, 9);
+  assert.equal(schedule.parameters.rule.interval[0].triggerAtMinute, 0);
   assert.equal(outscraper.parameters.method, 'GET');
   assert.equal(outscraper.parameters.url, 'https://api.outscraper.com/google-maps-search');
   const outscraperQuery = outscraper.parameters.queryParameters.parameters;
