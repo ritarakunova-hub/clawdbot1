@@ -1076,6 +1076,9 @@ function testWorkflow3StoresCardBeforeButtons() {
   assert.ok(card);
   assert.ok(save);
   assert.ok(attach);
+  assert.equal(save.retryOnFail, true, 'the exact card-ID binding may retry after an ambiguous response');
+  assert.equal(save.maxTries, 2, 'idempotent card binding must be bounded to one retry');
+  assert.equal(save.waitBetweenTries, 1000, 'idempotent card binding must use the documented pause');
   assert.equal(card.parameters.replyMarkup, undefined, 'first Telegram send must have no keyboard');
   assert.equal(card.parameters.inlineKeyboard, undefined);
   assert.equal(card.onError, 'continueErrorOutput');
