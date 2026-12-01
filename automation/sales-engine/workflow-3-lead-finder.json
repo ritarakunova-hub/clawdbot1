@@ -56,6 +56,12 @@
               "name": "limit",
               "value": 5,
               "type": "number"
+            },
+            {
+              "id": "4",
+              "name": "enablePaidApis",
+              "value": false,
+              "type": "boolean"
             }
           ]
         },
@@ -72,7 +78,7 @@
     },
     {
       "parameters": {
-        "content": "⚠️ Проверьте перед первым запуском: точный URL и параметры Outscraper API в этой ноде взяты из общей документации/поиска и НЕ были подтверждены вживую (сетевой доступ к docs был заблокирован). Откройте свой личный кабинет Outscraper → API docs → пример запроса для вашего аккаунта и при необходимости поправьте URL/параметры здесь.",
+        "content": "⚠️ Проверьте перед первым запуском: точный URL и параметры Outscraper API в этой ноде взяты из общей документации/поиска и НЕ были подтверждены вживую (сетевой доступ к docs был заблокирован). Откройте свой личный кабинет Outscraper → API docs → пример запроса для вашего аккаунта и при необходимости поправьте URL/параметры здесь.\n\nПлатные вызовы закрыты по умолчанию: `enablePaidApis=false` в параметрах поиска. Не включайте до отдельного разрешения владельца и лимита расходов.",
         "height": 220,
         "width": 320
       },
@@ -808,6 +814,37 @@
           "name": "Telegram account"
         }
       }
+    },
+    {
+      "id": "paid-api-guard-node",
+      "name": "Платные API разрешены?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        420,
+        520
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.enablePaidApis === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
     }
   ],
   "connections": {
@@ -837,7 +874,7 @@
       "main": [
         [
           {
-            "node": "Найти компании (Outscraper)",
+            "node": "Платные API разрешены?",
             "type": "main",
             "index": 0
           }
@@ -1201,6 +1238,18 @@
             "index": 0
           }
         ]
+      ]
+    },
+    "Платные API разрешены?": {
+      "main": [
+        [
+          {
+            "node": "Найти компании (Outscraper)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
       ]
     }
   },
