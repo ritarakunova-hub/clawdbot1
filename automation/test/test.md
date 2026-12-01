@@ -118,9 +118,15 @@ sandbox; не переносите включённое значение в prod
 Только в тестовой копии n8n и Google Sheet. Начинайте с 2 компаний, чтобы
 не тратить лишний лимит Outscraper.
 
-1. Сначала проверьте точный URL, query parameters и response shape Outscraper
-   по API-примеру вашего аккаунта. Не включайте ежедневный Schedule Trigger,
-   пока ручной запуск не проверен.
+1. В текущем source URL/параметры сверены с официальной документацией:
+   `GET https://api.outscraper.com/google-maps-search`, `X-API-KEY`, `query`,
+   `limit`, `async=false`; ответ ожидается в `status`/`data`. Для `async=true`
+   нужен отдельный GET `/requests/{requestId}`, которого в графе нет.
+   Документация: https://docs.outscraper.com/endpoints/google-maps-search/ .
+   Это только документационная сверка: аккаунт, тарификация и live response не
+   проверены. Не выполняйте запросы без нового явного разрешения владельца и
+   лимита расходов. Не включайте ежедневный Schedule Trigger до проверенной
+   ручной sandbox-приёмки.
 2. В ноде "Параметры поиска (меняйте здесь)" поставьте `limit = 2`.
 3. Создайте credential **HTTP Basic Auth** с именем `GigaChat API Basic`:
    Username — Client ID проекта GigaChat API, Password — Client Secret.
