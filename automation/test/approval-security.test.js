@@ -845,9 +845,8 @@ function testGigaChatOAuthLifecycleAndCurrentEndpoint() {
   assert.equal(token.credentials.httpBasicAuth.name, 'GigaChat API Basic');
   assert.equal(token.parameters.contentType, 'form-urlencoded');
   assert.equal(token.parameters.bodyParameters.parameters[0].name, 'scope');
-  assert.ok(['GIGACHAT_API_PERS', 'GIGACHAT_API_B2B', 'GIGACHAT_API_CORP'].includes(
-    token.parameters.bodyParameters.parameters[0].value
-  ));
+  assert.equal(token.parameters.bodyParameters.parameters[0].value,
+    "={{ $('Параметры поиска (меняйте здесь)').first().json.gigachatScope }}");
   assert.match(
     token.parameters.headerParameters.parameters.find((item) => item.name === 'RqUID').value,
     /4xxx-yxxx/
@@ -1071,10 +1070,12 @@ function testWorkflow3SkipsAtomicDuplicatesBeforeTelegram() {
 function testWorkflow3PaidCallsAreDisabledByDefault() {
   const params = workflow3.nodes.find((node) => node.id === 'params-node');
   const guard = workflow3.nodes.find((node) => node.id === 'paid-api-guard-node');
+  const scopeCheck = workflow3.nodes.find((node) => node.id === 'gigachat-scope-validation-node');
   const outscraper = workflow3.nodes.find((node) => node.id === 'outscraper-node');
 
   assert.ok(params);
   assert.ok(guard);
+  assert.ok(scopeCheck);
   assert.ok(outscraper);
   assert.equal(outscraper.parameters.method, 'GET');
   assert.equal(outscraper.parameters.url, 'https://api.outscraper.com/google-maps-search');
@@ -1095,9 +1096,24 @@ function testWorkflow3PaidCallsAreDisabledByDefault() {
     '={{ $json.enablePaidApis === true }}'
   );
   assert.equal(workflow3.connections[params.name].main[0][0].node, guard.name);
-  assert.equal(workflow3.connections[guard.name].main[0][0].node, outscraper.name);
+  assert.equal(workflow3.connections[guard.name].main[0][0].node, scopeCheck.name);
   assert.deepEqual(workflow3.connections[guard.name].main[1], [],
     'the disabled branch must stop before any paid API request');
+  assert.equal(workflow3.connections[scopeCheck.name].main[0][0].node, outscraper.name);
+
+  const scopeAssignment = params.parameters.assignments.assignments.find(
+    (assignment) => assignment.name === 'gigachatScope'
+  );
+  assert.equal(scopeAssignment.value, 'CHOOSE_SCOPE', 'unknown account scope must require explicit configuration');
+  const validateScope = new Function('$input', scopeCheck.parameters.jsCode);
+  for (const validScope of ['GIGACHAT_API_PERS', 'GIGACHAT_API_B2B', 'GIGACHAT_API_CORP']) {
+    const validItem = { json: { gigachatScope: validScope } };
+    assert.deepEqual(validateScope({ all: () => [validItem] }), [validItem]);
+  }
+  for (const invalidScope of ['CHOOSE_SCOPE', '', 'INVALID']) {
+    assert.throws(() => validateScope({ all: () => [{ json: { gigachatScope: invalidScope } }] }),
+      /Invalid GigaChat scope/);
+  }
 
   const incomingToOutscraper = Object.entries(workflow3.connections).flatMap(([source, groups]) =>
     Object.values(groups || {}).flatMap((outputs) =>
@@ -1106,8 +1122,8 @@ function testWorkflow3PaidCallsAreDisabledByDefault() {
       )
     )
   );
-  assert.deepEqual(incomingToOutscraper, [guard.name],
-    'Outscraper must have no route that bypasses the explicit opt-in');
+  assert.deepEqual(incomingToOutscraper, [scopeCheck.name],
+    'only validated configuration after the explicit opt-in can reach Outscraper');
 }
 
 function testWorkflow3StoresCardBeforeButtons() {
