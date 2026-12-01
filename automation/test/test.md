@@ -127,7 +127,7 @@ sandbox; не переносите включённое значение в prod
    проверены. Не выполняйте запросы без нового явного разрешения владельца и
    лимита расходов. Не включайте ежедневный Schedule Trigger до проверенной
    ручной sandbox-приёмки.
-2. В ноде "Параметры поиска (меняйте здесь)" поставьте `limit = 2`.
+2. В ноде "Параметры поиска (меняйте здесь)" поставьте `limit = 2` и задайте `gigachatScope` точно по типу GigaChat account: `GIGACHAT_API_PERS`, `GIGACHAT_API_B2B` или `GIGACHAT_API_CORP`. Пока стоит `CHOOSE_SCOPE`, workflow завершится до платного поиска. Не угадывайте scope и не включайте платные вызовы до его подтверждения владельцем.
 3. Создайте credential **HTTP Basic Auth** с именем `GigaChat API Basic`:
    Username — Client ID проекта GigaChat API, Password — Client Secret.
    В ноде "Получить токен GigaChat" выберите этот credential. Проверьте scope:
