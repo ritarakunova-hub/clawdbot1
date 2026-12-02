@@ -237,3 +237,28 @@ Telegram-чате. Не включайте production workflow до заверш
 - [ ] Поиск лидов → карточка в Telegram → строка в таблице
 - [ ] Кнопка в Telegram → меняется статус в таблице и карточка в Telegram
 - [ ] Повторный запуск поиска по тем же компаниям не создаёт дублей
+
+
+## Порядок подготовки PR к релизу
+
+Четыре workflow добавляются в `main` последовательной цепочкой PR. Не меняйте base ветки и не сливайте дочерний PR раньше родительского:
+
+1. **PR #1** — исходные workflow exports, Apps Script и runbook: https://github.com/ritarakunova-hub/clawdbot1/pull/1
+2. **PR #2** — авторизация владельца и привязка callback к точной Telegram-карточке; основан на PR #1: https://github.com/ritarakunova-hub/clawdbot1/pull/2
+3. **PR #3** — Netlify JWS, consent gate, idempotency, минимизация PII и валидация ответов; основан на PR #2: https://github.com/ritarakunova-hub/clawdbot1/pull/3
+4. **PR #4** — дополнительные проверки recovery, retry allowlist и целостности workflow; основан на PR #3: https://github.com/ritarakunova-hub/clawdbot1/pull/4
+
+Текущая цепочка должна быть линейной: #1 → #2 → #3 → #4. После синхронизации PR #4 с актуальным head PR #3 проверьте, что сравнение веток показывает `behind = 0`, а CI завершился успешно именно на новом head SHA. Если любой родительский PR обновился, пересверьте дочерние ветки и повторите тесты.
+
+**Merge PR не включает workflow в production автоматически.** Все четыре exports должны оставаться `active: false` в Git. Импорт, подключение credentials, Apps Script deployment и synthetic E2E выполняются отдельно в изолированной среде. Активация production, Netlify webhook, платных GigaChat/Outscraper calls и реальные сообщения требуют самостоятельного решения владельца.
+
+## Ворота до первого реального запуска
+
+- [ ] Владелец утвердил политику обработки персональных данных и текст согласия; на публичной форме есть обязательный unchecked checkbox с корректным именем поля.
+- [ ] Тестовый n8n instance и отдельная тестовая Google Sheet созданы; заголовки сверены.
+- [ ] Тестовый Apps Script Web App deployment опубликован с тестовыми Script Properties.
+- [ ] Тестовый Telegram bot/chat и owner IDs проверены.
+- [ ] Четыре exports импортированы в тестовый n8n; node versions, credentials bindings, webhook paths и timezone проверены.
+- [ ] Synthetic E2E прошёл для workflow 1–4, включая duplicate, unauthorized callback, stale message, bad signature, missing consent и recovery after ambiguous delivery.
+- [ ] Перед первым платным тестом Sales Engine владелец отдельно задал разрешённый scope GigaChat и верхний денежный лимит; `enablePaidApis` остаётся `false` до такого решения.
+- [ ] Production webhooks, schedules и active flags проверяются отдельно и включаются только после отдельного решения владельца.
