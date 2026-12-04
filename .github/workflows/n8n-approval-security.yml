@@ -9,6 +9,7 @@ on:
     branches:
       - "fix/n8n-approval-security-v1"
       - "fix/n8n-netlify-intake-signature-v1"
+      - "codex/workflow4-remove-unused-node"
     paths:
       - "automation/**"
       - ".github/workflows/n8n-approval-security.yml"
