@@ -214,7 +214,7 @@ function receiveSignedNetlifyLead(request) {
       }
     }
 
-    var id = sheet.getLastRow();
+    var id = newLeadId();
     var row = new Array(headers.length).fill('');
     setCol(row, headers, 'ID', id);
     setCol(row, headers, 'Дата добавления', createdAt);
@@ -342,7 +342,7 @@ function constantTimeTextEquals(left, right) {
 function addNetlifyLead(payload) {
   var sheet = getSheet();
   var headers = getHeaders(sheet);
-  var id = sheet.getLastRow(); // до вставки: getLastRow()=1 (только заголовок) -> первый ID = 1
+  var id = newLeadId();
 
   var row = new Array(headers.length).fill('');
   setCol(row, headers, 'ID', id);
@@ -424,7 +424,7 @@ function addSalesEngineLead(payload) {
       }
     }
 
-    var id = sheet.getLastRow();
+    var id = newLeadId();
     var row = new Array(headers.length).fill('');
     setCol(row, headers, 'ID', id);
     setCol(row, headers, 'Дата добавления', new Date());
@@ -707,6 +707,12 @@ function checkToken(token) {
     return false;
   }
   return constantTimeTextEquals(token, expected);
+}
+
+function newLeadId() {
+  // Устойчивый ID: не зависит от номера строки. Ручное удаление строки
+  // больше не приводит к повторному использованию ID.
+  return 'L' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 }
 
 function jsonOutput(obj) {

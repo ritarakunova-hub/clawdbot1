@@ -215,7 +215,7 @@ function testNetlifyJwsAndSignedIntake() {
   }));
   assert.equal(accepted.ok, true);
   assert.equal(accepted.duplicate, false);
-  assert.equal(accepted.id, '1');
+  assert.match(accepted.id, /^L/);
   assert.equal(h.rows.length, 2);
   const headers = h.rows[0];
   const saved = h.rows[1];
@@ -229,7 +229,7 @@ function testNetlifyJwsAndSignedIntake() {
   const duplicate = output(h.context.receiveSignedNetlifyLead({ signature, rawBodyBase64 }));
   assert.equal(duplicate.ok, true);
   assert.equal(duplicate.duplicate, true);
-  assert.equal(duplicate.id, '1');
+  assert.equal(duplicate.id, accepted.id);
   assert.equal(h.rows.length, 2, 'the same signed event must not append a second row');
 
   const noConsentBody = makeNetlifyBody({ consent: 'no' });
@@ -385,7 +385,7 @@ function testNetlifySubmissionIdIsFormulaSafe() {
   }));
   assert.equal(duplicate.ok, true);
   assert.equal(duplicate.duplicate, true);
-  assert.equal(duplicate.id, '1');
+  assert.match(duplicate.id, /^L/);
   assert.equal(h.rows.length, 2, 'unsafe IDs must still deduplicate across retries');
   assert.deepEqual(h.lockState(), { lockDepth: 0, lockReleases: 2 });
 }
@@ -600,7 +600,7 @@ function testSalesEngineAtomicDedupeAndScoreValidation() {
   });
   assert.equal(first.ok, true);
   assert.equal(first.duplicate, false);
-  assert.equal(first.id, '1');
+  assert.match(first.id, /^L/);
   assert.equal(h.rows.length, 2);
 
   const sameCompany = send({
@@ -612,7 +612,7 @@ function testSalesEngineAtomicDedupeAndScoreValidation() {
   assert.equal(sameCompany.ok, true);
   assert.equal(sameCompany.duplicate, true);
   assert.equal(sameCompany.matched_by, 'company');
-  assert.equal(sameCompany.id, '1');
+  assert.equal(sameCompany.id, first.id);
   assert.equal(h.rows.length, 2);
 
   const sameSite = send({
@@ -624,7 +624,7 @@ function testSalesEngineAtomicDedupeAndScoreValidation() {
   assert.equal(sameSite.ok, true);
   assert.equal(sameSite.duplicate, true);
   assert.equal(sameSite.matched_by, 'site');
-  assert.equal(sameSite.id, '1');
+  assert.equal(sameSite.id, first.id);
   assert.equal(h.rows.length, 2);
 
   const invalidHighScore = send({
