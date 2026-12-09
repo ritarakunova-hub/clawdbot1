@@ -67,27 +67,6 @@
     },
     {
       "parameters": {
-        "chatId": "={{ $('Разобрать нажатие').item.json.chatId }}",
-        "text": "=⚠️ Не удалось обновить статус для ID {{ $('Разобрать нажатие').item.json.id }} в таблице. Проверьте вручную.",
-        "additionalFields": {}
-      },
-      "id": "telegram-error-node",
-      "name": "Ошибка обновления статуса",
-      "type": "n8n-nodes-base.telegram",
-      "typeVersion": 1.2,
-      "position": [
-        880,
-        460
-      ],
-      "credentials": {
-        "telegramApi": {
-          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
-          "name": "Telegram account"
-        }
-      }
-    },
-    {
-      "parameters": {
         "operation": "editMessageText",
         "chatId": "={{ $('Разобрать нажатие').item.json.chatId }}",
         "messageId": "={{ $('Разобрать нажатие').item.json.messageId }}",
@@ -108,7 +87,9 @@
           "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
           "name": "Telegram account"
         }
-      }
+      },
+      "onError": "continueErrorOutput",
+      "continueOnFail": true
     },
     {
       "parameters": {
@@ -240,6 +221,27 @@
           "name": "Telegram account"
         }
       }
+    },
+    {
+      "id": "telegram-edit-error-node",
+      "name": "Предупредить: карточка не обновлена",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1100,
+        420
+      ],
+      "parameters": {
+        "chatId": "={{ $('Разобрать нажатие').item.json.chatId }}",
+        "text": "=⚠️ Статус заявки ID {{ $('Разобрать нажатие').item.json.id }} сохранён в таблице, но карточка Telegram не обновлена. Проверьте execution и статус вручную; не меняйте статус повторно.",
+        "additionalFields": {}
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      }
     }
   ],
   "connections": {
@@ -342,7 +344,14 @@
     },
     "Обновить карточку в Telegram": {
       "main": [
-        []
+        [],
+        [
+          {
+            "node": "Предупредить: карточка не обновлена",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     }
   },

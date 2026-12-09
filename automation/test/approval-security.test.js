@@ -215,7 +215,7 @@ function testNetlifyJwsAndSignedIntake() {
   }));
   assert.equal(accepted.ok, true);
   assert.equal(accepted.duplicate, false);
-  assert.equal(accepted.id, '1');
+  assert.match(accepted.id, /^L/);
   assert.equal(h.rows.length, 2);
   const headers = h.rows[0];
   const saved = h.rows[1];
@@ -229,7 +229,7 @@ function testNetlifyJwsAndSignedIntake() {
   const duplicate = output(h.context.receiveSignedNetlifyLead({ signature, rawBodyBase64 }));
   assert.equal(duplicate.ok, true);
   assert.equal(duplicate.duplicate, true);
-  assert.equal(duplicate.id, '1');
+  assert.equal(duplicate.id, accepted.id);
   assert.equal(h.rows.length, 2, 'the same signed event must not append a second row');
 
   const noConsentBody = makeNetlifyBody({ consent: 'no' });
@@ -266,6 +266,81 @@ function testNetlifyJwsAndSignedIntake() {
   assert.equal(h.context.safeSheetText('=IMPORTXML("x")'), "'=IMPORTXML(\"x\")");
   assert.equal(h.context.safeSheetText('plain text'), 'plain text');
   assert.deepEqual(h.lockState(), { lockDepth: 0, lockReleases: 2 });
+}
+
+function testNetlifyRealFormPayloadMapsTelegramContactAndDeduplicates() {
+  const h = makeHarness('На рассмотрении', false);
+  const body = JSON.stringify({
+    payload: {
+      form_name: 'taina-diagnostic',
+      data: {
+        name: 'Synthetic Telegram Contact',
+        contact: '@ivan_test',
+        message: 'Synthetic request',
+        consent: 'yes'
+      }
+    },
+    site_url: 'https://example.test',
+    created_at: '2026-01-01T10:00:00.000Z'
+  });
+  const signature = makeNetlifyJws(body);
+  const rawBodyBase64 = Buffer.from(body, 'utf8').toString('base64');
+  const request = {
+    postData: {
+      contents: JSON.stringify({
+        token: 'synthetic-test-token',
+        action: 'receiveSignedNetlifyLead',
+        signature,
+        rawBodyBase64
+      })
+    }
+  };
+
+  const accepted = output(h.context.doPost(request));
+  assert.equal(accepted.ok, true);
+  assert.equal(accepted.duplicate, false);
+  assert.equal(h.rows.length, 2);
+
+  const headers = h.rows[0];
+  const row = h.rows[1];
+  assert.equal(row[headers.indexOf('Контакт (ЛПР)')], 'Synthetic Telegram Contact');
+  assert.equal(row[headers.indexOf('Канал связи')], 'Telegram: @ivan_test');
+  assert.equal(row[headers.indexOf('Комментарий')], 'Synthetic request');
+  assert.equal(row[headers.indexOf('Согласие на обработку ПДн')], 'yes');
+  assert.equal(row[headers.indexOf('Дата добавления')].toISOString(), '2026-01-01T10:00:00.000Z');
+  assert.equal(
+    row[headers.indexOf('Netlify Submission ID')],
+    'sha256:' + crypto.createHash('sha256').update(body).digest('hex'),
+    'missing Netlify submission IDs must use a stable digest of the signed body'
+  );
+
+  const duplicate = output(h.context.doPost(request));
+  assert.equal(duplicate.ok, true);
+  assert.equal(duplicate.duplicate, true);
+  assert.equal(h.rows.length, 2, 'a retry of the exact signed event must not append a row');
+}
+
+function testNetlifyPhoneContactIsClassified() {
+  const h = makeHarness('На рассмотрении', false);
+  const body = JSON.stringify({
+    payload: {
+      form_name: 'taina-diagnostic',
+      data: {
+        name: 'Synthetic Phone Contact',
+        contact: '+7 (999) 123-45-67',
+        consent: 'yes'
+      }
+    },
+    created_at: '2026-01-01T10:00:00.000Z'
+  });
+  const rawBodyBase64 = Buffer.from(body, 'utf8').toString('base64');
+  const result = output(h.context.receiveSignedNetlifyLead({
+    signature: makeNetlifyJws(body),
+    rawBodyBase64
+  }));
+  assert.equal(result.ok, true);
+  const headers = h.rows[0];
+  assert.equal(h.rows[1][headers.indexOf('Канал связи')], 'Тел.: +7 (999) 123-45-67');
 }
 
 function testNetlifySubmissionIdIsFormulaSafe() {
@@ -310,7 +385,7 @@ function testNetlifySubmissionIdIsFormulaSafe() {
   }));
   assert.equal(duplicate.ok, true);
   assert.equal(duplicate.duplicate, true);
-  assert.equal(duplicate.id, '1');
+  assert.match(duplicate.id, /^L/);
   assert.equal(h.rows.length, 2, 'unsafe IDs must still deduplicate across retries');
   assert.deepEqual(h.lockState(), { lockDepth: 0, lockReleases: 2 });
 }
@@ -405,6 +480,24 @@ function testWorkflow1RequiresRawSignedBodyAndMinimizesTelegram() {
   );
   assert.ok(webhook.nodes.some((node) => node.type === 'n8n-nodes-base.respondToWebhook'));
   assert.equal(webhook.connections['Проверить Netlify JWS и сохранить заявку'].main[0][0].node, 'Заявка принята?');
+
+  const responseNodes = Object.fromEntries(webhook.nodes
+    .filter((node) => node.type === 'n8n-nodes-base.respondToWebhook')
+    .map((node) => [node.name, node]));
+  assert.equal(responseNodes['Ответить Netlify: заявка сохранена'].parameters.options.responseCode, 200);
+  assert.equal(responseNodes['Ответить Netlify: дубль уже обработан'].parameters.options.responseCode, 200);
+  assert.equal(responseNodes['Ответить Netlify: подпись неверна'].parameters.options.responseCode, 401);
+  assert.equal(responseNodes['Ответить Netlify: заявка отклонена'].parameters.options.responseCode, 422);
+  assert.equal(responseNodes['Ответить Netlify: сервис недоступен'].parameters.options.responseCode, 503);
+
+  assert.equal(webhook.connections['Заявка принята?'].main[0][0].node, 'Повторная доставка?');
+  assert.equal(webhook.connections['Заявка принята?'].main[1][0].node, 'Подпись Netlify неверна?');
+  assert.equal(webhook.connections['Повторная доставка?'].main[0][0].node, 'Ответить Netlify: дубль уже обработан');
+  assert.equal(webhook.connections['Повторная доставка?'].main[1][0].node, 'Ответить Netlify: заявка сохранена');
+  assert.equal(webhook.connections['Подпись Netlify неверна?'].main[0][0].node, 'Ответить Netlify: подпись неверна');
+  assert.equal(webhook.connections['Подпись Netlify неверна?'].main[1][0].node, 'Ответить Netlify: заявка отклонена');
+  assert.equal(webhook.connections['Проверить Netlify JWS и сохранить заявку'].main[1][0].node, 'Ответить Netlify: сервис недоступен');
+  assert.equal(webhook.connections['Ответить Netlify: заявка сохранена'].main[0][0].node, 'Уведомление: заявка записана (без PII)');
 }
 
 function testInternalTokenValidationFailsClosed() {
@@ -507,7 +600,7 @@ function testSalesEngineAtomicDedupeAndScoreValidation() {
   });
   assert.equal(first.ok, true);
   assert.equal(first.duplicate, false);
-  assert.equal(first.id, '1');
+  assert.match(first.id, /^L/);
   assert.equal(h.rows.length, 2);
 
   const sameCompany = send({
@@ -519,7 +612,7 @@ function testSalesEngineAtomicDedupeAndScoreValidation() {
   assert.equal(sameCompany.ok, true);
   assert.equal(sameCompany.duplicate, true);
   assert.equal(sameCompany.matched_by, 'company');
-  assert.equal(sameCompany.id, '1');
+  assert.equal(sameCompany.id, first.id);
   assert.equal(h.rows.length, 2);
 
   const sameSite = send({
@@ -531,7 +624,7 @@ function testSalesEngineAtomicDedupeAndScoreValidation() {
   assert.equal(sameSite.ok, true);
   assert.equal(sameSite.duplicate, true);
   assert.equal(sameSite.matched_by, 'site');
-  assert.equal(sameSite.id, '1');
+  assert.equal(sameSite.id, first.id);
   assert.equal(h.rows.length, 2);
 
   const invalidHighScore = send({
@@ -638,6 +731,9 @@ function testWorkflow2And3UsePostBodies() {
   assert.ok(overdueNode.parameters.jsonBody.includes('YOUR_WEBHOOK_TOKEN'));
   assert.equal(overdueNode.parameters.sendQuery, undefined);
   assert.equal(overdueNode.onError, 'continueErrorOutput');
+  assert.equal(overdueNode.retryOnFail, true, 'read-only overdue lookup may retry once');
+  assert.equal(overdueNode.maxTries, 2);
+  assert.equal(overdueNode.waitBetweenTries, 1000);
   const responseGate = workflow2.nodes.find((node) => node.id === 'apps-script-response-valid-if');
   const reminderError = workflow2.nodes.find((node) => node.id === 'telegram-error-reminder-node');
   assert.ok(responseGate, 'reminder workflow must validate the Apps Script response');
@@ -659,6 +755,21 @@ function testWorkflow2And3UsePostBodies() {
   assert.ok(duplicateNode.parameters.jsonBody.includes('checkExists'));
   assert.ok(duplicateNode.parameters.jsonBody.includes('YOUR_WEBHOOK_TOKEN'));
   assert.equal(duplicateNode.parameters.sendQuery, undefined);
+  assert.equal(duplicateNode.retryOnFail, true, 'read-only duplicate lookup may retry once');
+  assert.equal(duplicateNode.maxTries, 2);
+  assert.equal(duplicateNode.waitBetweenTries, 1000);
+
+  const allWorkflows = [workflow2, workflow3, JSON.parse(fs.readFileSync(
+    path.join(__dirname, '..', 'mini-crm', 'workflow-1-new-lead.json'), 'utf8'
+  )), JSON.parse(fs.readFileSync(
+    path.join(__dirname, '..', 'sales-engine', 'workflow-4-approval-handler.json'), 'utf8'
+  ))];
+  const retryingIds = allWorkflows.flatMap((workflow) => workflow.nodes)
+    .filter((node) => node.retryOnFail === true)
+    .map((node) => node.id)
+    .sort();
+  assert.deepEqual(retryingIds, ['check-exists-node', 'overdue-node', 'save-approval-message-node'],
+    'automatic retries must stay limited to idempotent, read-only Apps Script calls');
 }
 
 function testWorkflow4ValidationAndRouting() {
@@ -717,6 +828,8 @@ function testWorkflow4ValidationAndRouting() {
   assert.equal(unknownAction.status, '');
 
   const updateNode = workflow4.nodes.find((node) => node.id === 'update-status-node');
+  const editNode = workflow4.nodes.find((node) => node.id === 'telegram-edit-node');
+  const editWarning = workflow4.nodes.find((node) => node.id === 'telegram-edit-error-node');
   assert.equal(updateNode.parameters.method, 'POST');
   assert.ok(updateNode.parameters.jsonBody.includes('approverId'));
   assert.ok(updateNode.parameters.jsonBody.includes('messageId'));
@@ -725,6 +838,12 @@ function testWorkflow4ValidationAndRouting() {
   assert.ok(workflow4.connections['Корректное нажатие?'].main[0][0].node === 'Обновить статус в таблице');
   assert.ok(workflow4.connections['Корректное нажатие?'].main[1][0].node === 'Отклонить некорректное нажатие');
   assert.ok(workflow4.connections['Статус обновлён?'].main[0][0].node === 'Подтвердить обработку кнопки');
+  assert.ok(editNode && editWarning, 'card edit failure must have an owner warning path');
+  assert.equal(editNode.onError, 'continueErrorOutput');
+  assert.equal(editNode.continueOnFail, true);
+  assert.equal(workflow4.connections[editNode.name].main[1][0].node, editWarning.name);
+  assert.ok(editWarning.parameters.text.includes('не обновлена'));
+  assert.ok(!/email|phone|contact|телефон/i.test(editWarning.parameters.text));
 }
 
 function testGigaChatOAuthLifecycleAndCurrentEndpoint() {
@@ -744,9 +863,8 @@ function testGigaChatOAuthLifecycleAndCurrentEndpoint() {
   assert.equal(token.credentials.httpBasicAuth.name, 'GigaChat API Basic');
   assert.equal(token.parameters.contentType, 'form-urlencoded');
   assert.equal(token.parameters.bodyParameters.parameters[0].name, 'scope');
-  assert.ok(['GIGACHAT_API_PERS', 'GIGACHAT_API_B2B', 'GIGACHAT_API_CORP'].includes(
-    token.parameters.bodyParameters.parameters[0].value
-  ));
+  assert.equal(token.parameters.bodyParameters.parameters[0].value,
+    "={{ $('Параметры поиска (меняйте здесь)').first().json.gigachatScope }}");
   assert.match(
     token.parameters.headerParameters.parameters.find((item) => item.name === 'RqUID').value,
     /4xxx-yxxx/
@@ -967,6 +1085,76 @@ function testWorkflow3SkipsAtomicDuplicatesBeforeTelegram() {
   assert.equal(workflow3.connections['Новый лид сохранён?'].main[1][0].node, 'По одной компании');
 }
 
+function testWorkflow3PaidCallsAreDisabledByDefault() {
+  const params = workflow3.nodes.find((node) => node.id === 'params-node');
+  const guard = workflow3.nodes.find((node) => node.id === 'paid-api-guard-node');
+  const scopeCheck = workflow3.nodes.find((node) => node.id === 'gigachat-scope-validation-node');
+  const outscraper = workflow3.nodes.find((node) => node.id === 'outscraper-node');
+
+  assert.ok(params);
+  assert.ok(guard);
+  assert.ok(scopeCheck);
+  assert.ok(outscraper);
+  for (const name of ['Ошибка: поиск компаний', 'Ошибка: проверка дублей', 'Ошибка: GigaChat', 'Ошибка: запись в таблицу']) {
+    const alert = workflow3.nodes.find((node) => node.name === name);
+    assert.ok(alert, `missing safe failure alert: ${name}`);
+    assert.equal(typeof alert.parameters.text, 'string');
+    assert.ok(!alert.parameters.text.includes('$json.error'), `${name} must not forward raw provider errors to Telegram`);
+  }
+  const schedule = workflow3.nodes.find((node) => node.id === 'schedule-trigger-node');
+  assert.ok(schedule);
+  assert.equal(workflow3.settings.timezone, 'Europe/Moscow', 'scheduled lead search must use Moscow local time');
+  assert.equal(schedule.parameters.rule.interval[0].triggerAtHour, 9);
+  assert.equal(schedule.parameters.rule.interval[0].triggerAtMinute, 0);
+  assert.equal(outscraper.parameters.method, 'GET');
+  assert.equal(outscraper.parameters.url, 'https://api.outscraper.com/google-maps-search');
+  const outscraperQuery = outscraper.parameters.queryParameters.parameters;
+  assert.ok(outscraperQuery.some((item) => item.name === 'query'));
+  assert.ok(outscraperQuery.some((item) => item.name === 'limit'));
+  assert.equal(outscraperQuery.find((item) => item.name === 'async').value, 'false');
+  const outscraperKey = outscraper.parameters.headerParameters.parameters.find((item) => item.name === 'X-API-KEY');
+  assert.ok(outscraperKey && outscraperKey.value === 'YOUR_OUTSCRAPER_API_KEY');
+  const allowPaidApis = params.parameters.assignments.assignments.find(
+    (assignment) => assignment.name === 'enablePaidApis'
+  );
+  assert.ok(allowPaidApis, 'Sales Engine must expose an explicit paid API switch');
+  assert.equal(allowPaidApis.type, 'boolean');
+  assert.equal(allowPaidApis.value, false, 'paid API calls must be disabled by default');
+  assert.equal(
+    guard.parameters.conditions.conditions[0].leftValue,
+    '={{ $json.enablePaidApis === true }}'
+  );
+  assert.equal(workflow3.connections[params.name].main[0][0].node, guard.name);
+  assert.equal(workflow3.connections[guard.name].main[0][0].node, scopeCheck.name);
+  assert.deepEqual(workflow3.connections[guard.name].main[1], [],
+    'the disabled branch must stop before any paid API request');
+  assert.equal(workflow3.connections[scopeCheck.name].main[0][0].node, outscraper.name);
+
+  const scopeAssignment = params.parameters.assignments.assignments.find(
+    (assignment) => assignment.name === 'gigachatScope'
+  );
+  assert.equal(scopeAssignment.value, 'CHOOSE_SCOPE', 'unknown account scope must require explicit configuration');
+  const validateScope = new Function('$input', scopeCheck.parameters.jsCode);
+  for (const validScope of ['GIGACHAT_API_PERS', 'GIGACHAT_API_B2B', 'GIGACHAT_API_CORP']) {
+    const validItem = { json: { gigachatScope: validScope } };
+    assert.deepEqual(validateScope({ all: () => [validItem] }), [validItem]);
+  }
+  for (const invalidScope of ['CHOOSE_SCOPE', '', 'INVALID']) {
+    assert.throws(() => validateScope({ all: () => [{ json: { gigachatScope: invalidScope } }] }),
+      /Invalid GigaChat scope/);
+  }
+
+  const incomingToOutscraper = Object.entries(workflow3.connections).flatMap(([source, groups]) =>
+    Object.values(groups || {}).flatMap((outputs) =>
+      (outputs || []).flatMap((output) =>
+        (output || []).filter((edge) => edge.node === outscraper.name).map(() => source)
+      )
+    )
+  );
+  assert.deepEqual(incomingToOutscraper, [scopeCheck.name],
+    'only validated configuration after the explicit opt-in can reach Outscraper');
+}
+
 function testWorkflow3StoresCardBeforeButtons() {
   const card = workflow3.nodes.find((node) => node.id === 'telegram-card-node');
   const save = workflow3.nodes.find((node) => node.id === 'save-approval-message-node');
@@ -975,6 +1163,9 @@ function testWorkflow3StoresCardBeforeButtons() {
   assert.ok(card);
   assert.ok(save);
   assert.ok(attach);
+  assert.equal(save.retryOnFail, true, 'the exact card-ID binding may retry after an ambiguous response');
+  assert.equal(save.maxTries, 2, 'idempotent card binding must be bounded to one retry');
+  assert.equal(save.waitBetweenTries, 1000, 'idempotent card binding must use the documented pause');
   assert.equal(card.parameters.replyMarkup, undefined, 'first Telegram send must have no keyboard');
   assert.equal(card.parameters.inlineKeyboard, undefined);
   assert.equal(card.onError, 'continueErrorOutput');
@@ -1048,6 +1239,35 @@ function testAllWorkflowGraphsReferenceExistingNodesAndRemainInactive() {
         }
       }
     }
+
+    const triggerNodes = workflow.nodes.filter((node) =>
+      node.type === 'n8n-nodes-base.webhook' || node.type.endsWith('Trigger')
+    );
+    assert.ok(triggerNodes.length > 0,
+      workflow.name + ': workflow must have a trigger');
+
+    const reachable = new Set(triggerNodes.map((node) => node.name));
+    const pending = [...reachable];
+    while (pending.length > 0) {
+      const source = pending.shift();
+      const connectionTypes = Object.values(workflow.connections[source] || {});
+      for (const outputGroups of connectionTypes) {
+        for (const outputGroup of outputGroups || []) {
+          for (const edge of outputGroup || []) {
+            if (!reachable.has(edge.node)) {
+              reachable.add(edge.node);
+              pending.push(edge.node);
+            }
+          }
+        }
+      }
+    }
+
+    for (const node of workflow.nodes) {
+      if (node.type === 'n8n-nodes-base.stickyNote') continue;
+      assert.ok(reachable.has(node.name),
+        workflow.name + ': node is unreachable from a trigger: ' + node.name);
+    }
   }
 }
 
@@ -1063,6 +1283,8 @@ function testAllWorkflowExportsAreValidJson() {
 }
 
 testNetlifyJwsAndSignedIntake();
+testNetlifyRealFormPayloadMapsTelegramContactAndDeduplicates();
+testNetlifyPhoneContactIsClassified();
 testNetlifySubmissionIdIsFormulaSafe();
 testAppsScriptFailsClosedOnMissingRequiredHeaders();
 testSalesEngineAtomicDedupeAndScoreValidation();
@@ -1075,6 +1297,7 @@ testGetRejectsAllActionsAndPostCarriesToken();
 testManualRunbookMatchesGetRejectionContract();
 testWorkflow2And3UsePostBodies();
 testWorkflow4ValidationAndRouting();
+testWorkflow3PaidCallsAreDisabledByDefault();
 testWorkflow3StoresCardBeforeButtons();
 testWorkflow3SkipsAtomicDuplicatesBeforeTelegram();
 testAllWorkflowExportsAreValidJson();

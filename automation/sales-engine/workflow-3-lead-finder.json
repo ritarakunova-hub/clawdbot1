@@ -56,6 +56,18 @@
               "name": "limit",
               "value": 5,
               "type": "number"
+            },
+            {
+              "id": "4",
+              "name": "enablePaidApis",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "5",
+              "name": "gigachatScope",
+              "value": "CHOOSE_SCOPE",
+              "type": "string"
             }
           ]
         },
@@ -72,7 +84,7 @@
     },
     {
       "parameters": {
-        "content": "⚠️ Проверьте перед первым запуском: точный URL и параметры Outscraper API в этой ноде взяты из общей документации/поиска и НЕ были подтверждены вживую (сетевой доступ к docs был заблокирован). Откройте свой личный кабинет Outscraper → API docs → пример запроса для вашего аккаунта и при необходимости поправьте URL/параметры здесь.",
+        "content": "⚠️ Контракт сверен только по официальной API-документации: GET https://api.outscraper.com/google-maps-search; заголовок X-API-KEY; параметры query, limit; `async=false` ждёт результат в этом ответе (`status` и `data`). Для `async=true` требуется отдельный GET /requests/{requestId}; в графе он не реализован. Документация: https://docs.outscraper.com/endpoints/google-maps-search/ .\n\nЖивой аккаунт, credential, тарификация и ответ не проверялись; запросы не выполнялись. Платные вызовы запрещены. `enablePaidApis=false` по умолчанию; не включать без отдельного разрешения владельца и лимита расходов. При timeout/неоднозначном исходе не повторять запрос вслепую.",
         "height": 220,
         "width": 320
       },
@@ -88,7 +100,7 @@
     {
       "parameters": {
         "method": "GET",
-        "url": "https://api.app.outscraper.com/maps/search-v3",
+        "url": "https://api.outscraper.com/google-maps-search",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -133,7 +145,7 @@
     {
       "parameters": {
         "chatId": "YOUR_TELEGRAM_CHAT_ID",
-        "text": "=⚠️ Ошибка в Sales Engine: поиск компаний (Outscraper)\n\n{{ $json.error?.message || $json.error || 'см. Executions в n8n' }}",
+        "text": "=⚠️ Sales Engine не получил ответ от Outscraper. Проверьте execution в n8n; повторный платный запрос не запускайте автоматически.",
         "additionalFields": {}
       },
       "id": "telegram-error-outscraper",
@@ -219,12 +231,15 @@
         300
       ],
       "onError": "continueErrorOutput",
-      "continueOnFail": true
+      "continueOnFail": true,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000
     },
     {
       "parameters": {
         "chatId": "YOUR_TELEGRAM_CHAT_ID",
-        "text": "=⚠️ Ошибка в Sales Engine: проверка дублей для {{ $('По одной компании').item.json.company }}\n\n{{ $json.error?.message || $json.error || 'см. Executions в n8n' }}",
+        "text": "=⚠️ Sales Engine не смог проверить компанию на дубликат. Проверьте Apps Script и execution в n8n; лид не отправлен на оценку.",
         "additionalFields": {}
       },
       "id": "telegram-error-checkexists",
@@ -315,8 +330,8 @@
     },
     {
       "parameters": {
-        "content": "OAuth access token GigaChat is fetched immediately before each company analysis because it expires after 30 minutes. Create an n8n HTTP Basic Auth credential named “GigaChat API Basic” with Client ID as username and Client Secret as password. Select the scope matching your project: GIGACHAT_API_PERS (individual), GIGACHAT_API_B2B (business paid package) or GIGACHAT_API_CORP (business pay-as-you-go); edit the scope field in “Получить токен GigaChat” if needed. The request uses POST https://ngw.devices.sberbank.ru:9443/api/v2/oauth with an RqUID UUIDv4. Chat completions use https://api.giga.chat/v1/chat/completions. Do not use a fixed 30-minute Bearer credential. Execution history may contain the temporary access token; restrict access and retention. If TLS verification fails, install the trusted Russian CA certificate chain on the n8n host; never disable certificate verification.",
-        "height": 330,
+        "content": "OAuth access token GigaChat is fetched immediately before each company analysis because it expires after 30 minutes. Create an n8n HTTP Basic Auth credential named “GigaChat API Basic” with Client ID as username and Client Secret as password. In “Параметры поиска (меняйте здесь)”, set `gigachatScope` to the scope shown for your account: `GIGACHAT_API_PERS` (individual), `GIGACHAT_API_B2B` (business paid package) or `GIGACHAT_API_CORP` (business pay-as-you-go). Default `CHOOSE_SCOPE` is intentionally invalid; with paid APIs enabled, a validation node stops execution before Outscraper unless the scope is one of those values. The OAuth node reads this setting. The request uses POST https://ngw.devices.sberbank.ru:9443/api/v2/oauth with an RqUID UUIDv4. Chat completions use https://api.giga.chat/v1/chat/completions. Do not use a fixed 30-minute Bearer credential. Execution history may contain the temporary access token; restrict access and retention. If TLS verification fails, install the trusted Russian CA certificate chain on the n8n host; never disable certificate verification.",
+        "height": 390,
         "width": 430
       },
       "id": "sticky-prompt",
@@ -331,7 +346,7 @@
     {
       "parameters": {
         "chatId": "YOUR_TELEGRAM_CHAT_ID",
-        "text": "=⚠️ Ошибка в Sales Engine: обращение к GigaChat для {{ $('По одной компании').item.json.company }}\n\n{{ $json.error?.message || $json.error || 'см. Executions в n8n' }}",
+        "text": "=⚠️ Sales Engine не получил корректный ответ от GigaChat. Проверьте credential, scope и execution в n8n; лид не создан.",
         "additionalFields": {}
       },
       "id": "telegram-error-gigachat",
@@ -393,7 +408,7 @@
     {
       "parameters": {
         "chatId": "YOUR_TELEGRAM_CHAT_ID",
-        "text": "=⚠️ Ошибка в Sales Engine: запись в таблицу для {{ $('Разобрать ответ GigaChat').item.json.company }}\n\n{{ $json.error?.message || $json.error || 'см. Executions в n8n' }}",
+        "text": "=⚠️ Sales Engine не подтвердил сохранение лида в таблице. Проверьте Apps Script, таблицу и execution в n8n; не повторяйте запись вслепую.",
         "additionalFields": {}
       },
       "id": "telegram-error-addlead",
@@ -460,7 +475,10 @@
         220
       ],
       "onError": "continueErrorOutput",
-      "continueOnFail": true
+      "continueOnFail": true,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000
     },
     {
       "parameters": {
@@ -735,7 +753,7 @@
           "parameters": [
             {
               "name": "scope",
-              "value": "GIGACHAT_API_PERS"
+              "value": "={{ $('Параметры поиска (меняйте здесь)').first().json.gigachatScope }}"
             }
           ]
         },
@@ -802,6 +820,51 @@
           "name": "Telegram account"
         }
       }
+    },
+    {
+      "id": "paid-api-guard-node",
+      "name": "Платные API разрешены?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        420,
+        520
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.enablePaidApis === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const allowedScopes = ['GIGACHAT_API_PERS', 'GIGACHAT_API_B2B', 'GIGACHAT_API_CORP'];\nconst items = $input.all();\nfor (const item of items) {\n  const scope = item.json && item.json.gigachatScope;\n  if (!allowedScopes.includes(scope)) {\n    throw new Error('Invalid GigaChat scope. Set gigachatScope to one of the documented account scopes before the paid search can run.');\n  }\n}\nreturn items;"
+      },
+      "id": "gigachat-scope-validation-node",
+      "name": "Проверить scope GigaChat",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        640,
+        520
+      ]
     }
   ],
   "connections": {
@@ -831,7 +894,7 @@
       "main": [
         [
           {
-            "node": "Найти компании (Outscraper)",
+            "node": "Платные API разрешены?",
             "type": "main",
             "index": 0
           }
@@ -1196,9 +1259,33 @@
           }
         ]
       ]
+    },
+    "Платные API разрешены?": {
+      "main": [
+        [
+          {
+            "node": "Проверить scope GigaChat",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Проверить scope GigaChat": {
+      "main": [
+        [
+          {
+            "node": "Найти компании (Outscraper)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "timezone": "Europe/Moscow"
   }
 }

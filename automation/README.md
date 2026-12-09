@@ -403,7 +403,7 @@ deployment. Не обновляйте production deployment до проверк�
    version), просто сохранить код в редакторе недостаточно.
 
 5. **GigaChat OAuth/token или chat node падает с ошибкой сертификата (TLS/SSL)**
-   → На сервере n8n (Amvera) должна быть установлена доверенная цепочка
+   → На сервере, где работает n8n (новый хостинг TAINA, не Amvera), должна быть установлена доверенная цепочка
    сертификатов УЦ Минцифры России, необходимая для обращения к GigaChat.
    Проверьте CA bundle и сетевой доступ к `ngw.devices.sberbank.ru:9443`
    и `api.giga.chat:443`. Не включайте "Ignore SSL Issues" и не отключайте
@@ -467,3 +467,18 @@ Script Web App, общая структура Outscraper и GigaChat API.
   личном кабинете** перед первым боевым запуском.
 - Для E2E использовать только тестовый Netlify outgoing webhook и test URL. Production webhook запрещено подключать до утверждения политики обработки ПДн, текста согласия, обязательного unchecked checkbox на сайте и отдельного решения владельца.
 - Пройти проверку по `test/test.md` целиком.
+
+## Обязательная защита перед активацией
+
+- **Workflow-4 (Telegram approval):** у webhook-ноды должен быть задан
+  `secret_token` (Telegram → `setWebhook` с `secret_token`), а значение
+  проверяться в начале обработки. Без этого происхождение callback не
+  аутентифицировано на уровне источника — остаётся только сверка owner/chat/
+  message в Apps Script.
+- **Workflow-1 (Netlify intake):** подпись JWS проверяется в Apps Script;
+  webhook-путь должен быть неугадываемым, а в Telegram-алертах не должно быть
+  тел заявок.
+- **Все workflows:** `active:false` до приёмки; `enablePaidApis=false`;
+  `gigachatScope` выбирается явно.
+- **ПДн:** задать срок хранения заявок и процедуру удаления; хранить версию
+  согласия и время (`consent_version`, `consent_at`).
