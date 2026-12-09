@@ -467,3 +467,18 @@ Script Web App, общая структура Outscraper и GigaChat API.
   личном кабинете** перед первым боевым запуском.
 - Для E2E использовать только тестовый Netlify outgoing webhook и test URL. Production webhook запрещено подключать до утверждения политики обработки ПДн, текста согласия, обязательного unchecked checkbox на сайте и отдельного решения владельца.
 - Пройти проверку по `test/test.md` целиком.
+
+## Обязательная защита перед активацией
+
+- **Workflow-4 (Telegram approval):** у webhook-ноды должен быть задан
+  `secret_token` (Telegram → `setWebhook` с `secret_token`), а значение
+  проверяться в начале обработки. Без этого происхождение callback не
+  аутентифицировано на уровне источника — остаётся только сверка owner/chat/
+  message в Apps Script.
+- **Workflow-1 (Netlify intake):** подпись JWS проверяется в Apps Script;
+  webhook-путь должен быть неугадываемым, а в Telegram-алертах не должно быть
+  тел заявок.
+- **Все workflows:** `active:false` до приёмки; `enablePaidApis=false`;
+  `gigachatScope` выбирается явно.
+- **ПДн:** задать срок хранения заявок и процедуру удаления; хранить версию
+  согласия и время (`consent_version`, `consent_at`).
