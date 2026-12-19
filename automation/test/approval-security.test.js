@@ -582,6 +582,70 @@ function testAllowedTransitionAndIdempotency() {
   assert.deepEqual(h.lockState(), { lockDepth: 0, lockReleases: 4 });
 }
 
+function testSalesEngineNewLeadApprovalEndToEnd() {
+  // Regression for the production failure: workflow-3 creates an L... ID,
+  // but approval validation only accepted numeric IDs. The whole
+  // create -> bind card -> callback -> update path must work for new IDs.
+  const h = makeHarness('На рассмотрении', false);
+  const created = output(h.context.addSalesEngineLead({
+    company: 'Synthetic Dental Clinic',
+    site: 'https://synthetic-dental.example',
+    industry: 'Dental clinic',
+    hypothesis: 'Synthetic hypothesis for approval regression',
+    solution: 'Synthetic offer for approval regression',
+    score: 82
+  }));
+  assert.equal(created.ok, true);
+  assert.ok(!created.duplicate, 'fresh synthetic company must not be treated as duplicate');
+  assert.match(String(created.id), /^L[0-9a-z]+$/, 'new leads must get a stable L... ID');
+
+  const id = String(created.id);
+  const bound = output(h.context.saveApprovalMessage(id, '123456', '9001'));
+  assert.equal(bound.ok, true, 'workflow-3 must be able to bind the approval card for a new ID');
+
+  const parseNode = workflow4.nodes.find((node) => node.id === 'parse-callback-node');
+  const parser = new Function('$input', parseNode.parameters.jsCode);
+  const parsed = parser({
+    first: () => ({
+      json: {
+        callback_query: {
+          id: 'callback-new-id',
+          data: 'approve:' + id,
+          from: { id: 777 },
+          message: {
+            chat: { id: 123456, type: 'private' },
+            message_id: 9001,
+            text: 'Synthetic approval card'
+          }
+        }
+      }
+    })
+  })[0].json;
+  assert.equal(parsed.valid, true, 'workflow-4 parser must accept approve:<L...>');
+  assert.equal(parsed.id, id);
+  assert.equal(parsed.status, 'Одобрено');
+
+  const approved = output(h.context.updateStatus(id, 'Одобрено', '777', '123456', '9001'));
+  assert.equal(approved.ok, true, 'owner approval must update a new ID');
+  const statusCol = h.rows[0].indexOf('Статус');
+  assert.equal(h.rows[1][statusCol], 'Одобрено');
+
+  const repeated = output(h.context.updateStatus(id, 'Одобрено', '777', '123456', '9001'));
+  assert.equal(repeated.ok, true);
+  assert.equal(h.rows[1][statusCol], 'Одобрено');
+
+  const opposite = output(h.context.updateStatus(id, 'Отклонено', '777', '123456', '9001'));
+  assert.equal(opposite.ok, false, 'opposite decision after approval must be rejected');
+  assert.equal(h.rows[1][statusCol], 'Одобрено');
+  assert.deepEqual(h.lockState(), { lockDepth: 0, lockReleases: 5 });
+
+  // Approval IDs must remain bounded/safe for callback_data.
+  const tooLong = output(h.context.saveApprovalMessage('L' + 'x'.repeat(60), '123456', '9001'));
+  assert.equal(tooLong.ok, false);
+  const unsafe = output(h.context.saveApprovalMessage('L bad/id', '123456', '9001'));
+  assert.equal(unsafe.ok, false);
+}
+
 function testSalesEngineAtomicDedupeAndScoreValidation() {
   const h = makeHarness('На рассмотрении', false);
   const send = (payload) => output(h.context.doPost({
@@ -1293,6 +1357,7 @@ testInternalTokenValidationFailsClosed();
 testApprovalMessageBinding();
 testOwnerAndExactCardAuthorization();
 testAllowedTransitionAndIdempotency();
+testSalesEngineNewLeadApprovalEndToEnd();
 testGetRejectsAllActionsAndPostCarriesToken();
 testManualRunbookMatchesGetRejectionContract();
 testWorkflow2And3UsePostBodies();
