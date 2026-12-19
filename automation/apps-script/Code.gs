@@ -522,7 +522,7 @@ function checkExists(company, site) {
 }
 
 function saveApprovalMessage(id, chatId, messageId) {
-  if (!/^\d+$/.test(String(id || '')) ||
+  if (!isValidLeadId(id) ||
       !/^\d+$/.test(String(chatId || '')) ||
       !/^\d+$/.test(String(messageId || ''))) {
     return jsonOutput({ ok: false, error: 'invalid_approval_message_fields' });
@@ -583,7 +583,7 @@ function saveApprovalMessage(id, chatId, messageId) {
 
 function updateStatus(id, status, approverId, chatId, messageId) {
   var allowedStatuses = ['Одобрено', 'Отклонено'];
-  if (!/^\d+$/.test(String(id || '')) ||
+  if (!isValidLeadId(id) ||
       allowedStatuses.indexOf(String(status || '')) === -1 ||
       !/^\d+$/.test(String(approverId || '')) ||
       !/^\d+$/.test(String(chatId || '')) ||
@@ -713,6 +713,12 @@ function newLeadId() {
   // Устойчивый ID: не зависит от номера строки. Ручное удаление строки
   // больше не приводит к повторному использованию ID.
   return 'L' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+
+function isValidLeadId(value) {
+  // Совместимость со старыми числовыми ID и новыми L... ID.
+  // Ограничение 48 символов оставляет запас для callback_data (<= 64 байт).
+  return /^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$/.test(String(value || ''));
 }
 
 function jsonOutput(obj) {
